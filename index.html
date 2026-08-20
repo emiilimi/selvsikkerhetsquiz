@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalibreringsspillet / Calibration Quiz</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #fcfcfb; --page: #f9f9f7; --text-primary: #0b0b0b;
+    --text-secondary: #52514e; --text-muted: #898781; --gridline: #e1e0d9;
+    --baseline: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --series-1: #2a78d6; --series-2: #eb6834; --good: #0ca30c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background: var(--page); font-family: system-ui,-apple-system,"Segoe UI",sans-serif; color: var(--text-primary); }
+  .viz-root { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { width:100%; max-width:640px; background:var(--surface-1); border:1px solid var(--border); border-radius:16px; padding:40px; position:relative; }
+  h1 { font-size:1.5rem; margin:0 0 8px; }
+  p { line-height:1.5; color:var(--text-secondary); }
+  .btn { display:inline-block; background:var(--series-1); color:#fff; border:none; border-radius:10px; padding:14px 28px; font-size:1rem; font-weight:600; cursor:pointer; margin-top:16px; }
+  .progress-wrap { height:6px; background:var(--gridline); border-radius:3px; overflow:hidden; margin-bottom:24px; }
+  .progress-bar { height:100%; background:var(--series-1); transition:width .25s ease; }
+  .qnum { font-size:.85rem; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase; letter-spacing:.04em; }
+  .statement { font-size:1.3rem; line-height:1.4; margin:0 0 24px; }
+  .verdict-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px; }
+  .verdict-btn { padding:18px 10px; border-radius:10px; border:1.5px solid var(--baseline); background:transparent; font-size:1.02rem; font-weight:700; cursor:pointer; color: var(--text-primary); }
+  .conf-row { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .conf-btn { padding:14px 2px; border-radius:10px; border:1.5px solid var(--baseline); background:transparent; color:var(--text-primary); font-size:.9rem; font-weight:600; cursor:pointer; }
+  .conf-btn:hover, .verdict-btn:hover { border-color:var(--series-1); background: rgba(42,120,214,0.08); }
+  .prompt { font-size:.95rem; color:var(--text-secondary); margin-bottom:10px; }
+  .hidden { display:none !important; }
+  .score-hero { font-size:1.8rem; font-weight:700; margin:4px 0 0; letter-spacing:.02em; }
+  .score-sub { margin-top:4px; }
+  .stat-row { display:flex; gap:24px; margin:16px 0 24px; flex-wrap:wrap; }
+  .stat .val { font-size:1.5rem; font-weight:700; }
+  .stat .lbl { font-size:.8rem; color:var(--text-muted); }
+  .name-row { margin: 16px 0 4px; }
+  .name-row label { font-size:.85rem; color:var(--text-secondary); }
+  .name-row input { width:100%; padding:12px; border-radius:10px; border:1.5px solid var(--baseline); font-size:1rem; margin-top:6px; }
+  .leaderboard-note { font-size:.85rem; color:var(--text-muted); margin-top:20px; padding-top:16px; border-top:1px solid var(--gridline); }
+  .lang-toggle { position:absolute; top:20px; right:20px; display:flex; border:1.5px solid var(--baseline); border-radius:8px; overflow:hidden; }
+  .lang-toggle button { border:none; background:transparent; padding:6px 12px; font-size:.78rem; font-weight:700; cursor:pointer; color:var(--text-secondary); }
+  .lang-toggle button.active { background:var(--series-1); color:#fff; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="card">
+
+    <div class="lang-toggle">
+      <button id="langNo" class="active">NO</button>
+      <button id="langEn">EN</button>
+    </div>
+
+    <div id="screen-start">
+      <div class="qnum" id="t-kicker"></div>
+      <h1 id="t-h1"></h1>
+      <p id="t-intro"></p>
+      <div class="name-row">
+        <label id="t-namelabel"></label>
+        <input type="text" id="nameInput">
+      </div>
+      <button class="btn" id="startBtn"></button>
+    </div>
+
+    <div id="screen-quiz" class="hidden">
+      <div class="qnum" id="qcounter"></div>
+      <div class="progress-wrap"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+      <div class="statement" id="statementText"></div>
+
+      <div id="step-verdict">
+        <div class="prompt" id="verdictPrompt"></div>
+        <div class="verdict-row" id="verdictRow"></div>
+      </div>
+
+      <div id="step-confidence" class="hidden">
+        <div class="prompt" id="t-confprompt"></div>
+        <div class="conf-row" id="confRow"></div>
+      </div>
+    </div>
+
+    <div id="screen-result" class="hidden">
+      <div class="qnum" id="t-resultkicker"></div>
+      <h1 id="resultName" class="hidden"></h1>
+      <div class="score-hero" id="scoreHero">—</div>
+      <p id="scoreLabel" class="score-sub"></p>
+      <div class="stat-row">
+        <div class="stat"><div class="val" id="statCorrect">–</div><div class="lbl" id="t-correctlbl"></div></div>
+        <div class="stat"><div class="val" id="statBrier">–</div><div class="lbl" id="t-brierlbl"></div></div>
+      </div>
+      <button class="btn" id="playAgainBtn"></button>
+      <div class="leaderboard-note" id="t-leaderboard"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+// UI TEXT — both languages
+// ============================================================
+const UI = {
+  no: {
+    kicker: "Kalibreringsspillet",
+    h1: "Hvor godt kjenner du din egen usikkerhet?",
+    intro: "Du får 20 spørsmål — noen sant/usant, noen «hvilken av disse?». For hvert av dem velger du svar, og sier hvor sikker du er.",
+    nameLabel: "Navn (til resultattavlen — skriv ned poengsummen din etterpå!)",
+    namePlaceholder: "Navnet ditt",
+    start: "Start →",
+    question: (i, n) => "Spørsmål " + i + " / " + n,
+    tfPrompt: "Sant eller usant?",
+    comparePrompt: "Velg én:",
+    confPrompt: "Hvor sikker er du?",
+    trueLabel: "Sant",
+    falseLabel: "Usant",
+    resultKicker: "Resultat",
+    correctLbl: "riktige",
+    brierLbl: "Brier-score (0=perfekt, 0.25=gjetting)",
+    playAgain: "Spill igjen",
+    leaderboard: "Skriv navn, antall riktige og Brier-score på resultattavlen — denne siden samler ikke inn eller sender noe data noe sted.",
+    hero: {
+      sharp: ["SKARPT KALIBRERT", "Du vet både hva du vet, og hva du ikke vet."],
+      solid: ["SOLID KALIBRERT", "Litt rom å bli enda skarpere."],
+      guessing: ["OMTRENT SOM GJETTING", "Verken over- eller underselvsikker i snitt."],
+      overconfident: ["OVERSELVSIKKER", "Verdt å øve mer på å tvile på deg selv."],
+    },
+  },
+  en: {
+    kicker: "Calibration Quiz",
+    h1: "How well do you know what you know?",
+    intro: "You'll get 20 questions — some true/false, some \"which one?\" For each, pick your answer, then say how confident you are.",
+    nameLabel: "Name (for the leaderboard — write your score down after!)",
+    namePlaceholder: "Your name",
+    start: "Start →",
+    question: (i, n) => "Question " + i + " / " + n,
+    tfPrompt: "True or false?",
+    comparePrompt: "Pick one:",
+    confPrompt: "How confident are you?",
+    trueLabel: "True",
+    falseLabel: "False",
+    resultKicker: "Result",
+    correctLbl: "correct",
+    brierLbl: "Brier score (0=perfect, 0.25=guessing)",
+    playAgain: "Play again",
+    leaderboard: "Write your name, correct count and Brier score on the leaderboard — no data is collected or sent anywhere by this page.",
+    hero: {
+      sharp: ["SHARPLY CALIBRATED", "You know what you know, and what you don't."],
+      solid: ["SOLIDLY CALIBRATED", "A little room to get even sharper."],
+      guessing: ["ABOUT AS GOOD AS GUESSING", "Neither over- nor under-confident on average."],
+      overconfident: ["OVERCONFIDENT SOMEWHERE", "Worth practicing doubting yourself a bit more."],
+    },
+  },
+};
+
+// ============================================================
+// QUESTIONS — 20 total, bilingual. type "tf" or "compare".
+// ============================================================
+const QUESTIONS = [
+  { type: "tf", correct: true,
+    text: { no: "Havoter holder noen ganger hender mens de sover.", en: "Sea otters sometimes hold hands while they sleep." } },
+  { type: "tf", correct: true,
+    text: { no: "Pattedyr og dinosaurer levde samtidig.", en: "Mammals and dinosaurs coexisted." } },
+  { type: "tf", correct: false,
+    text: { no: "Kameler lagrer vann i pukkelen sin.", en: "Camels store water in their humps." } },
+  { type: "tf", correct: false,
+    text: { no: "Nebbdyret er det eneste pattedyret som legger egg.", en: "The platypus is the only mammal that lays eggs." } },
+  { type: "tf", correct: false,
+    text: { no: "Skolopendere (tusenbein med giftklør) har flere bein enn noe annet dyr.", en: "Centipedes have more legs than any other animal." } },
+  { type: "tf", correct: false,
+    text: { no: "Mars har én måne, akkurat som jorda.", en: "Mars has one moon, just like Earth." } },
+  { type: "tf", correct: true,
+    text: { no: "En spiseskje olje har flere kalorier enn en spiseskje smør.", en: "One tablespoon of oil has more calories than one tablespoon of butter." } },
+  { type: "tf", correct: false,
+    text: { no: "Helium er det letteste grunnstoffet.", en: "Helium is the lightest element." } },
+  { type: "tf", correct: false,
+    text: { no: "Årstidene skyldes at jorda går i en elliptisk bane rundt sola.", en: "Seasons are caused by the Earth orbiting the sun in an elliptical path." } },
+  { type: "tf", correct: true,
+    text: { no: "Det dypeste stedet på jorda ligger i Stillehavet.", en: "The deepest place on Earth is in the Pacific Ocean." } },
+
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilken historisk person ble født først?", en: "Which historical figure was born first?" },
+    a: { no: "Kleopatra", en: "Cleopatra" }, b: { no: "Muhammed", en: "Muhammad" } },
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilken historisk person ble født først?", en: "Which historical figure was born first?" },
+    a: { no: "Nelson Mandela", en: "Nelson Mandela" }, b: { no: "Anne Frank", en: "Anne Frank" } },
+  { type: "compare", correct: "b",
+    prompt: { no: "Hvilken historisk person ble født først?", en: "Which historical figure was born first?" },
+    a: { no: "Dronning Victoria", en: "Queen Victoria" }, b: { no: "Karl Marx", en: "Karl Marx" } },
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilken historisk person ble født først?", en: "Which historical figure was born first?" },
+    a: { no: "Djengis Khan", en: "Genghis Khan" }, b: { no: "Leonardo da Vinci", en: "Leonardo da Vinci" } },
+  { type: "compare", correct: "b",
+    prompt: { no: "Hvilken historisk person ble født først?", en: "Which historical figure was born first?" },
+    a: { no: "Saddam Hussein", en: "Saddam Hussein" }, b: { no: "Marilyn Monroe", en: "Marilyn Monroe" } },
+
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilket land hadde flest innbyggere i 2020?", en: "Which country had more people in 2020?" },
+    a: { no: "Egypt", en: "Egypt" }, b: { no: "Botswana", en: "Botswana" } },
+  { type: "compare", correct: "b",
+    prompt: { no: "Hvilket land hadde flest innbyggere i 2020?", en: "Which country had more people in 2020?" },
+    a: { no: "Jamaica", en: "Jamaica" }, b: { no: "Haiti", en: "Haiti" } },
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilket land hadde flest innbyggere i 2020?", en: "Which country had more people in 2020?" },
+    a: { no: "Hellas", en: "Greece" }, b: { no: "Norge", en: "Norway" } },
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilket land hadde flest innbyggere i 2020?", en: "Which country had more people in 2020?" },
+    a: { no: "Kina", en: "China" }, b: { no: "India", en: "India" } },
+  { type: "compare", correct: "a",
+    prompt: { no: "Hvilket land hadde flest innbyggere i 2020?", en: "Which country had more people in 2020?" },
+    a: { no: "Panama", en: "Panama" }, b: { no: "Belize", en: "Belize" } },
+];
+
+const CONFIDENCE_LEVELS = [55, 65, 75, 85, 95];
+
+let lang = "no";
+let appScreen = "start"; // "start" | "verdict" | "confidence" | "result"
+let current = 0;
+let pendingCorrect = null;
+let answers = [];
+let playerName = "";
+
+document.getElementById("langNo").onclick = () => setLang("no");
+document.getElementById("langEn").onclick = () => setLang("en");
+
+function setLang(newLang) {
+  lang = newLang;
+  document.getElementById("langNo").classList.toggle("active", lang === "no");
+  document.getElementById("langEn").classList.toggle("active", lang === "en");
+  render();
+}
+
+document.getElementById("startBtn").onclick = () => {
+  playerName = document.getElementById("nameInput").value.trim();
+  appScreen = "verdict";
+  document.getElementById("screen-start").classList.add("hidden");
+  document.getElementById("screen-quiz").classList.remove("hidden");
+  render();
+};
+
+const confRow = document.getElementById("confRow");
+CONFIDENCE_LEVELS.forEach((lvl) => {
+  const b = document.createElement("button");
+  b.className = "conf-btn";
+  b.textContent = lvl + "%";
+  b.onclick = () => submitConfidence(lvl);
+  confRow.appendChild(b);
+});
+
+document.getElementById("playAgainBtn").onclick = () => location.reload();
+
+function render() {
+  const t = UI[lang];
+
+  // static labels present on every screen
+  document.getElementById("t-kicker").textContent = t.kicker;
+  document.getElementById("t-h1").textContent = t.h1;
+  document.getElementById("t-intro").textContent = t.intro;
+  document.getElementById("t-namelabel").textContent = t.nameLabel;
+  document.getElementById("nameInput").placeholder = t.namePlaceholder;
+  document.getElementById("startBtn").textContent = t.start;
+  document.getElementById("t-confprompt").textContent = t.confPrompt;
+  document.getElementById("t-resultkicker").textContent = t.resultKicker;
+  document.getElementById("t-correctlbl").textContent = t.correctLbl;
+  document.getElementById("t-brierlbl").textContent = t.brierLbl;
+  document.getElementById("playAgainBtn").textContent = t.playAgain;
+  document.getElementById("t-leaderboard").textContent = t.leaderboard;
+
+  if (appScreen === "verdict" || appScreen === "confidence") {
+    renderQuestion();
+    if (appScreen === "confidence") {
+      document.getElementById("step-verdict").classList.add("hidden");
+      document.getElementById("step-confidence").classList.remove("hidden");
+    }
+  }
+
+  if (appScreen === "result") {
+    renderResult();
+  }
+}
+
+function renderQuestion() {
+  const t = UI[lang];
+  const q = QUESTIONS[current];
+  document.getElementById("qcounter").textContent = t.question(current + 1, QUESTIONS.length);
+  document.getElementById("progressBar").style.width = (current / QUESTIONS.length) * 100 + "%";
+
+  const verdictRow = document.getElementById("verdictRow");
+  verdictRow.innerHTML = "";
+  const verdictPrompt = document.getElementById("verdictPrompt");
+
+  if (q.type === "tf") {
+    document.getElementById("statementText").textContent = q.text[lang];
+    verdictPrompt.textContent = t.tfPrompt;
+    [[true, t.trueLabel], [false, t.falseLabel]].forEach(([val, label]) => {
+      const btn = document.createElement("button");
+      btn.className = "verdict-btn";
+      btn.textContent = label;
+      btn.onclick = () => chooseVerdict(val === q.correct);
+      verdictRow.appendChild(btn);
+    });
+  } else {
+    document.getElementById("statementText").textContent = q.prompt[lang];
+    verdictPrompt.textContent = t.comparePrompt;
+    [["a", q.a[lang]], ["b", q.b[lang]]].forEach(([key, label]) => {
+      const btn = document.createElement("button");
+      btn.className = "verdict-btn";
+      btn.textContent = label;
+      btn.onclick = () => chooseVerdict(key === q.correct);
+      verdictRow.appendChild(btn);
+    });
+  }
+
+  document.getElementById("step-verdict").classList.toggle("hidden", appScreen === "confidence");
+  document.getElementById("step-confidence").classList.toggle("hidden", appScreen !== "confidence");
+}
+
+function chooseVerdict(wasCorrect) {
+  pendingCorrect = wasCorrect;
+  appScreen = "confidence";
+  document.getElementById("step-verdict").classList.add("hidden");
+  document.getElementById("step-confidence").classList.remove("hidden");
+}
+
+function submitConfidence(confidence) {
+  answers.push({ wasCorrect: pendingCorrect, confidence });
+  current++;
+  if (current >= QUESTIONS.length) {
+    appScreen = "result";
+    document.getElementById("screen-quiz").classList.add("hidden");
+    document.getElementById("screen-result").classList.remove("hidden");
+    render();
+  } else {
+    appScreen = "verdict";
+    render();
+  }
+}
+
+function renderResult() {
+  const t = UI[lang];
+  const brier = answers.reduce((sum, a) => {
+    const outcome = a.wasCorrect ? 1 : 0;
+    const p = a.confidence / 100;
+    return sum + Math.pow(p - outcome, 2);
+  }, 0) / answers.length;
+  const correctCount = answers.filter((a) => a.wasCorrect).length;
+
+  let key = "guessing";
+  if (brier < 0.12) key = "sharp";
+  else if (brier < 0.20) key = "solid";
+  else if (brier >= 0.25) key = "overconfident";
+
+  const nameEl = document.getElementById("resultName");
+  if (playerName) {
+    nameEl.textContent = playerName;
+    nameEl.classList.remove("hidden");
+  } else {
+    nameEl.classList.add("hidden");
+  }
+
+  const [hero, label] = t.hero[key];
+  document.getElementById("scoreHero").textContent = hero;
+  document.getElementById("scoreLabel").textContent = label;
+  document.getElementById("statCorrect").textContent = correctCount + " / " + answers.length;
+  document.getElementById("statBrier").textContent = brier.toFixed(3);
+}
+
+render();
+</script>
+</body>
+</html>
